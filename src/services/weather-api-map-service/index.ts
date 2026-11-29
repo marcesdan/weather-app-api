@@ -23,20 +23,21 @@ export async function fetchReverseGeocoding(lat: string, lon: string) {
 // (OpenWeatherMap's own update interval).
 // shortcut: in-memory, per process; move to Redis if the API runs on more than one instance.
 const TTL_MS = 10 * 60_000;
+const FAIL_TTL_MS = 60_000;
 const MAX_ENTRIES = 1000;
 const cache = new Map<string, { at: number; result: FetchResult }>();
 
 export async function fetchOnecall(lat: string, lon: string) {
   const key = `${Number(lat).toFixed(2)},${Number(lon).toFixed(2)}`;
   const hit = cache.get(key);
-  if (hit && Date.now() - hit.at < TTL_MS) return hit.result;
+  // A failure is kept a minute: while OpenWeatherMap is down or rate-limiting, users do not hammer it.
+  if (hit && Date.now() - hit.at < (hit.result.ok ? TTL_MS : FAIL_TTL_MS))
+    return hit.result;
   const result = await safeFetch(
     url("/data/3.0/onecall", { lat, lon, units: "metric", lang: "es" }),
   );
-  if (result.ok) {
-    if (cache.size >= MAX_ENTRIES) cache.delete(cache.keys().next().value!);
-    cache.set(key, { at: Date.now(), result });
-  }
+  if (cache.size >= MAX_ENTRIES) cache.delete(cache.keys().next().value!);
+  cache.set(key, { at: Date.now(), result });
   return result;
 }
 

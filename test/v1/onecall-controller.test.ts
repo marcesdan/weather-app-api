@@ -63,14 +63,20 @@ describe("GET /api/v1/onecall", () => {
     expect(safeFetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it("does not cache failures", async () => {
+  it("keeps a failure one minute, then asks again", async () => {
     safeFetchMock
       .mockResolvedValueOnce(mockNotOk)
       .mockResolvedValueOnce(mockOk);
+    const t0 = Date.now();
+    const now = jest.spyOn(Date, "now").mockReturnValue(t0);
     await request(app).get("/api/v1/onecall?lat=1&lon=1");
+    await request(app).get("/api/v1/onecall?lat=1&lon=1");
+    expect(safeFetchMock).toHaveBeenCalledTimes(1);
+    now.mockReturnValue(t0 + 61_000);
     const retry = await request(app).get("/api/v1/onecall?lat=1&lon=1");
     expect(retry.statusCode).toBe(200);
     expect(safeFetchMock).toHaveBeenCalledTimes(2);
+    now.mockRestore();
   });
 });
 

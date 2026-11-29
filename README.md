@@ -17,7 +17,6 @@ API REST consumida por la app de clima.
 
 v2 (keys stay on the server; in-memory caches per ~1–10 km cell):
 
-- `GET /api/v2/air?lat&lon` — air quality now + hourly forecast (OpenWeatherMap free plan), cached 30 min
 - `GET /api/v2/nowcast?lat&lon` — next 60 min of precipitation, minute by minute (One Call 4.0), cached 5 min; empty where OpenWeatherMap has no nowcast
 - `GET /api/v2/nearby?lat&lon` — towns and cities within 60 km (OpenStreetMap Overpass, mirror + 8 s timeout), cached 24 h
 - `GET /api/v2/tiles/{layer}/{z}/{x}/{y}.png` — Weather Maps 1.0 tiles (`clouds_new`, `precipitation_new`, `pressure_new`, `wind_new`, `temp_new`), cached 10 min

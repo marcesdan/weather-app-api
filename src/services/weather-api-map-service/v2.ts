@@ -23,44 +23,6 @@ function ttlCache<T>(ttlMs: number, max: number) {
   };
 }
 
-type AirPoint = {
-  dt: number;
-  main: { aqi: number };
-  components: Record<string, number>;
-};
-export type Air = {
-  current: AirPoint | null;
-  forecast: { dt: number; aqi: number; pm2_5: number }[];
-};
-
-const airCache = ttlCache<Air>(30 * 60_000, 500);
-
-// Current air quality plus the hourly forecast (about 4 days), trimmed to what the app shows.
-export async function fetchAir(
-  lat: string,
-  lon: string,
-): Promise<FetchResult | { ok: true; data: Air }> {
-  const key = `${Number(lat).toFixed(2)},${Number(lon).toFixed(2)}`;
-  const hit = airCache.get(key);
-  if (hit) return { ok: true, data: hit };
-  const q = new URLSearchParams({ lat, lon, appid: apiKey });
-  const [now, next] = await Promise.all([
-    safeFetch(`${baseUrl}/data/2.5/air_pollution?${q}`),
-    safeFetch(`${baseUrl}/data/2.5/air_pollution/forecast?${q}`),
-  ]);
-  if (!now.ok) return now;
-  const list = (now.data as { list?: AirPoint[] }).list ?? [];
-  const future = next.ok ? (next.data as { list?: AirPoint[] }).list ?? [] : [];
-  const data: Air = {
-    current: list[0] ?? null,
-    forecast: future
-      .slice(0, 48)
-      .map((p) => ({ dt: p.dt, aqi: p.main.aqi, pm2_5: p.components.pm2_5 })),
-  };
-  airCache.set(key, data);
-  return { ok: true, data };
-}
-
 // Weather Maps 1.0 layers on the free plan.
 export const TILE_LAYERS = [
   "clouds_new",
@@ -93,6 +55,9 @@ export async function fetchTile(
 
 export type Nowcast = { data: { dt: number; precipitation: number }[] };
 const nowcastCache = ttlCache<Nowcast>(5 * 60_000, 500);
+// Where OpenWeatherMap has no nowcast (Argentina) the answer is always empty: remember that for a day per ~10 km,
+// so the app's 5-minute poll stops spending One Call quota (1000 a day free, then billed).
+const noNowcast = ttlCache<true>(24 * 60 * 60_000, 2000);
 
 // Next 60 minutes of precipitation, minute by minute (One Call API 4.0). Needs the "One Call API" subscription:
 // without it OpenWeatherMap answers 401 and the app simply hides the minute bar.
@@ -103,6 +68,8 @@ export async function fetchNowcast(
   const key = `${Number(lat).toFixed(2)},${Number(lon).toFixed(2)}`;
   const hit = nowcastCache.get(key);
   if (hit) return { ok: true, data: hit };
+  const area = `${Number(lat).toFixed(1)},${Number(lon).toFixed(1)}`;
+  if (noNowcast.get(area)) return { ok: true, data: { data: [] } };
   const q = new URLSearchParams({ lat, lon, appid: apiKey });
   const res = await safeFetch(`${baseUrl}/data/4.0/onecall/timeline/1min?${q}`);
   if (!res.ok) return res;
@@ -112,7 +79,8 @@ export async function fetchNowcast(
   const data: Nowcast = {
     data: list.map((m) => ({ dt: m.dt, precipitation: m.precipitation ?? 0 })),
   };
-  nowcastCache.set(key, data);
+  if (!data.data.length) noNowcast.set(area, true);
+  else nowcastCache.set(key, data);
   return { ok: true, data };
 }
 
@@ -175,6 +143,6 @@ export async function fetchNearby(
 export const clearV2Caches = () => {
   nearbyCache.clear();
   nowcastCache.clear();
-  airCache.clear();
+  noNowcast.clear();
   tileCache.clear();
 };

@@ -15,7 +15,7 @@ const isProd = process.env.NODE_ENV === "production";
  */
 export const getIpData = async (req: Request, res: Response) => {
   const ipAddr = isProd ? req.ip : "204.157.202.220";
-  if (ip.isPrivate(ipAddr)) {
+  if (!ipAddr || ip.isPrivate(ipAddr)) {
     res.status(400).json({ error: "Public IP address is required" });
     return;
   }
